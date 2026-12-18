@@ -442,7 +442,10 @@
         if (/供售站/.test(line) && line.length <= 16) { cat = '供售站'; continue; }
         if (/信件/.test(line) && line.length <= 16) { cat = '信件'; continue; }
 
-        let clean = line.replace(/^[^\d\u4e00-\u9fffA-Za-z]+/, '').replace(/^[-*•·\d.、)\]]+\s*/, '');
+        let clean = line.replace(/^[^\d\u4e00-\u9fffA-Za-z]+/, '');
+        if (!/^\d{1,2}\s*[\/.-]\s*\d{1,2}/.test(clean) && !/^\d{1,2}\s*月/.test(clean)) {
+          clean = clean.replace(/^[-*•·\d.、)\]]+\s*/, '');
+        }
 
         let date = '';
         const dateMatch = clean.match(/^(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*(.*)$/);
