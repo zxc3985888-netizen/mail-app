@@ -861,12 +861,16 @@
         const undated = [];
         for (const i of list) {
           const d = normalizeDate(i.date);
-          const rec = i.receiver || '';
-          const sen = i.sender || '';
+          const rec = String(i.receiver || '').trim();
+          const sen = String(i.sender || '').trim();
+          if (!rec && !sen) continue;
+
           if (d) {
             dated.push(`${d}收件-收件人：${rec}${sen ? `/寄件人：${sen}` : ''}`);
           } else {
-            undated.push(`🔴不明日期${cat}：收件人：${rec}${sen ? `/寄件人：${sen}` : ''}`);
+            const hasPrefix = /^(收件人[:：]|\d{1,2}\/\d{1,2}收件)/.test(rec);
+            const recPart = hasPrefix ? rec : `收件人：${rec}`;
+            undated.push(`🔴不明日期${cat}：${recPart}${sen ? `/寄件人：${sen}` : ''}`);
           }
         }
         if (dated.length) blocks.push(`🔴${cat}\n${dated.join('\n')}`);
