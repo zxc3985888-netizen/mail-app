@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>會客室信件管理（雲端版）</title>
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbx-5aSLjuS_VImDgnmJRxbePs9zx_4Zcn49E7hsFruA8w_nPIyI8eXtz4FIP-NcyS8jag/exec';
+  </script>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --primary: #2563eb;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--card);
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    h1 { font-size: 18px; margin: 0; }
+    .header-right { display: flex; align-items: center; gap: 6px; }
+    .btn-refresh {
+      background: #e5e7eb;
+      color: #374151;
+      border: none;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .badge-count {
+      font-size: 12px;
+      background: #fee2e2;
+      color: #b91c1c;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .search-bar {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 15px;
+      background: #f9fafb;
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 10px 16px 0;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      white-space: nowrap;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    .toolbar {
+      display: none;
+      padding: 10px 16px 0;
+      justify-content: flex-end;
+    }
+    .toolbar.show { display: flex; }
+    .container { padding: 12px 16px; }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      border: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .card.picked { opacity: 0.65; background: #f9fafb; }
+    .card-info { flex: 1; min-width: 0; }
+    .card-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+      flex-wrap: wrap;
+    }
+    .cat-tag {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-weight: 600;
+    }
+    .cat-包裹 { background: #fef3c7; color: #b45309; }
+    .cat-供售站 { background: #dbeafe; color: #1d4ed8; }
+    .cat-信件 { background: #fce7f3; color: #be185d; }
+    .date-tag { font-size: 12px; color: var(--muted); }
+    .receiver { font-size: 16px; font-weight: 700; word-break: break-all; }
+    .sender { font-size: 13px; color: var(--muted); margin-top: 2px; word-break: break-all; }
+    .card-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-pick { background: var(--success); color: #fff; }
+    .btn-restore { background: #6b7280; color: #fff; }
+    .btn-del { background: #fee2e2; color: var(--danger); }
+    .btn-del-solid { background: var(--danger); color: #fff; }
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-around;
+      padding: 10px 8px;
+      z-index: 100;
+    }
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 10px;
+    }
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 460px;
+      padding: 18px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal h2 { margin: 0 0 12px; font-size: 17px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 15px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .btn-secondary { background: #e5e7eb; color: #374151; }
+    .btn-primary { background: var(--primary); color: #fff; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <h1>會客室信件管理</h1>
+    <div class="header-right">
+      <button class="btn-refresh" onclick="loadData()">↻ 同步</button>
+      <span class="badge-count" id="totalBadge">待領 0 件</span>
+    </div>
+  </div>
+  <input type="text" id="searchInput" class="search-bar" placeholder="搜尋收件人、寄件人、單位或日期..." />
+</header>
+
+<div class="tabs">
+  <button class="tab active" data-filter="全部">全部待領</button>
+  <button class="tab" data-filter="包裹">包裹</button>
+  <button class="tab" data-filter="供售站">供售站</button>
+  <button class="tab" data-filter="信件">信件</button>
+  <button class="tab" data-filter="已領取">已領取紀錄</button>
+</div>
+
+<div class="toolbar" id="pickedToolbar">
+  <button class="btn btn-del-solid" onclick="clearPickedItems()">清空所有已領取紀錄</button>
+</div>
+
+<div class="container" id="listContainer"></div>
+
+<div class="bottom-nav">
+  <button class="nav-btn" onclick="openModal('addModal')">＋ 新增單筆</button>
+  <button class="nav-btn" onclick="openModal('importModal')">📥 貼上匯入</button>
+  <button class="nav-btn" onclick="exportToClipboard()">📋 複製交接清單</button>
+</div>
+
+<!-- 新增單筆 Modal -->
+<div class="modal-bg" id="addModal">
+  <div class="modal">
+    <h2>新增信件 / 包裹</h2>
+    <div class="form-group">
+      <label>分類</label>
+      <select id="addCat">
+        <option value="包裹">包裹</option>
+        <option value="供售站">供售站</option>
+        <option value="信件">信件</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>收件日期（例：12/18 或 不明日期）</label>
+      <input type="text" id="addDate" />
+    </div>
+    <div class="form-group">
+      <label>收件人 / 單位</label>
+      <input type="text" id="addReceiver" placeholder="必填" />
+    </div>
+    <div class="form-group">
+      <label>寄件人 / 備註（供售站可留空）</label>
+      <input type="text" id="addSender" placeholder="選填" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('addModal')">取消</button>
+      <button class="btn btn-primary" onclick="addSingleItem()">新增</button>
+    </div>
+  </div>
+</div>
+
+<!-- 批次匯入 Modal -->
+<div class="modal-bg" id="importModal">
+  <div class="modal">
+    <h2>批次匯入（貼上記事本文字）</h2>
+    <div class="form-group">
+      <textarea id="importText" rows="8" placeholder="直接貼上包含 🔴包裹、🔴供售站、🔴信件 的文字..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="closeModal('importModal')">取消</button>
+      <button class="btn btn-primary" onclick="importBatch()">解析並同步新增</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let items = [];
+let currentFilter = '全部';
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function parseRawText(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  let cat = '包裹';
+  const result = [];
+  for (const line of lines) {
+    if (line.includes('🔴包裹')) { cat = '包裹'; continue; }
+    if (line.includes('🔴供售站')) { cat = '供售站'; continue; }
+    if (line.includes('🔴信件') || line.includes('🔴不明日期信件')) { cat = '信件'; continue; }
+    if (line.includes('不明日期包裹')) {
+      const m = line.match(/收件人：([^/]+)(?:\/寄件人：(.+))?/);
+      if (m) result.push({ id: uid(), category: '包裹', date: '不明日期', receiver: m[1].trim(), sender: (m[2] || '').trim(), picked: false, pickedAt: '' });
+      continue;
+    }
+    const mDate = line.match(/^(\d{2}\/\d{2})收件-收件人：([^/]+)(?:\/寄件人：(.+))?/);
+    if (mDate) {
+      result.push({ id: uid(), category: cat, date: mDate[1], receiver: mDate[2].trim(), sender: (mDate[3] || '').trim(), picked: false, pickedAt: '' });
+      continue;
+    }
+    const mNoDate = line.match(/^收件人：([^/]+)(?:\/寄件人：(.+))?/);
+    if (mNoDate) {
+      result.push({ id: uid(), category: cat, date: '不明日期', receiver: mNoDate[1].trim(), sender: (mNoDate[2] || '').trim(), picked: false, pickedAt: '' });
+    }
+  }
+  return result;
+}
+
+async function loadData() {
+  const container = document.getElementById('listContainer');
+  container.innerHTML = `<div style="text-align:center;color:#6b7280;padding:40px 0;">雲端同步中...</div>`;
+  try {
+    const res = await fetch(API_URL);
+    const data = await res.json();
+    items = Array.isArray(data) ? data.reverse() : [];
+    render();
+  } catch (err) {
+    container.innerHTML = `<div style="text-align:center;color:#dc2626;padding:40px 16px;">讀取雲端資料失敗，請確認網址與權限</div>`;
+  }
+}
+
+async function apiPost(payload) {
+  try {
+    await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  } catch (err) {
+    alert('雲端同步失敗，請檢查網路後按右上角「↻ 同步」');
+  }
+}
+
+function render() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const pendingCount = items.filter(i => !i.picked).length;
+  const pickedCount = items.filter(i => i.picked).length;
+  document.getElementById('totalBadge').textContent = `待領 ${pendingCount} 件`;
+
+  const toolbar = document.getElementById('pickedToolbar');
+  toolbar.classList.toggle('show', currentFilter === '已領取' && pickedCount > 0);
+
+  const filtered = items.filter(i => {
+    if (currentFilter === '已領取' && !i.picked) return false;
+    if (currentFilter !== '已領取' && i.picked) return false;
+    if (currentFilter !== '全部' && currentFilter !== '已領取' && i.category !== currentFilter) return false;
+    if (q) {
+      const hay = `${i.receiver} ${i.sender} ${i.date} ${i.category}`.toLowerCase();
+      return hay.includes(q);
+    }
+    return true;
+  });
+
+  const container = document.getElementById('listContainer');
+  if (filtered.length === 0) {
+    container.innerHTML = `<div style="text-align:center;color:#9ca3af;padding:40px 0;">沒有符合的項目</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map(i => `
+    <div class="card ${i.picked ? 'picked' : ''}">
+      <div class="card-info">
+        <div class="card-top">
+          <span class="cat-tag cat-${i.category}">${i.category}</span>
+          <span class="date-tag">${escapeHtml(i.date)}</span>
+          ${i.picked ? `<span class="date-tag">｜已領 ${escapeHtml(i.pickedAt)}</span>` : ''}
+        </div>
+        <div class="receiver">${escapeHtml(i.receiver)}</div>
+        ${i.sender ? `<div class="sender">寄件：${escapeHtml(i.sender)}</div>` : ''}
+      </div>
+      <div class="card-actions">
+        ${i.picked
+          ? `<button class="btn btn-restore" onclick="togglePick('${i.id}')">還原</button>`
+          : `<button class="btn btn-pick" onclick="togglePick('${i.id}')">領取</button>`}
+        <button class="btn btn-del" onclick="deleteItem('${i.id}')">刪除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function togglePick(id) {
+  const item = items.find(i => i.id === id);
+  if (!item) return;
+  item.picked = !item.picked;
+  if (item.picked) {
+    const now = new Date();
+    item.pickedAt = `${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  } else {
+    item.pickedAt = '';
+  }
+  render();
+  await apiPost({ action: 'togglePick', id, picked: item.picked, pickedAt: item.pickedAt });
+}
+
+async function deleteItem(id) {
+  const item = items.find(i => i.id === id);
+  if (!item || !confirm(`確定要刪除「${item.receiver}」的紀錄嗎？`)) return;
+  items = items.filter(i => i.id !== id);
+  render();
+  await apiPost({ action: 'delete', id });
+}
+
+async function clearPickedItems() {
+  if (!confirm('確定要清空所有「已領取」的紀錄嗎？此動作無法復原。')) return;
+  items = items.filter(i => !i.picked);
+  render();
+  await apiPost({ action: 'clearPicked' });
+}
+
+function openModal(id) {
+  if (id === 'addModal') {
+    const now = new Date();
+    document.getElementById('addDate').value = `${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')}`;
+    document.getElementById('addReceiver').value = '';
+    document.getElementById('addSender').value = '';
+  }
+  document.getElementById(id).classList.add('open');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+async function addSingleItem() {
+  const receiver = document.getElementById('addReceiver').value.trim();
+  if (!receiver) { alert('請填寫收件人'); return; }
+  const newItem = {
+    id: uid(),
+    category: document.getElementById('addCat').value,
+    date: document.getElementById('addDate').value.trim() || '不明日期',
+    receiver,
+    sender: document.getElementById('addSender').value.trim(),
+    picked: false,
+    pickedAt: ''
+  };
+  items.unshift(newItem);
+  closeModal('addModal');
+  render();
+  await apiPost({ action: 'add', item: newItem });
+}
+
+async function importBatch() {
+  const txt = document.getElementById('importText').value.trim();
+  if (!txt) return;
+  const parsed = parseRawText(txt);
+  if (parsed.length === 0) {
+    alert('未解析到符合格式的信件，請確認格式。');
+    return;
+  }
+  items = [...parsed, ...items];
+  document.getElementById('importText').value = '';
+  closeModal('importModal');
+  render();
+  await apiPost({ action: 'batchAdd', items: parsed });
+  alert(`已同步匯入 ${parsed.length} 筆資料！`);
+}
+
+function exportToClipboard() {
+  const now = new Date();
+  const pending = items.filter(i => !i.picked);
+  const cats = ['包裹', '供售站', '信件'];
+  let out = `會客室 ${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}\n`;
+  for (const c of cats) {
+    const group = pending.filter(i => i.category === c);
+    if (group.length === 0) continue;
+    out += `\n🔴${c}\n`;
+    for (const i of group) {
+      const dateStr = i.date === '不明日期' ? '不明日期-' : `${i.date}收件-`;
+      out += `${dateStr}收件人：${i.receiver}${i.sender ? `/寄件人：${i.sender}` : ''}\n`;
+    }
+  }
+  navigator.clipboard.writeText(out).then(() => {
+    alert('已複製尚未領取的交接清單！');
+  }).catch(() => {
+    prompt('請手動全選複製：', out);
+  });
+}
+
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFilter = btn.dataset.filter;
+    render();
+  });
+});
+
+document.getElementById('searchInput').addEventListener('input', render);
+
+loadData();
+</script>
+</body>
+</html>
