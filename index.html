@@ -22,7 +22,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 88px;
+      padding-bottom: 136px;
     }
     header {
       position: sticky;
@@ -41,7 +41,7 @@
       margin-bottom: 10px;
     }
     h1 { font-size: 18px; margin: 0; font-weight: 700; }
-    .badges { display: flex; align-items: center; gap: 6px; }
+    .badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .badge {
       font-size: 12px;
       padding: 4px 8px;
@@ -51,6 +51,7 @@
       color: var(--text);
       cursor: pointer;
     }
+    .badge.active { background: rgba(59, 130, 246, 0.24); border-color: var(--accent); color: #bfdbfe; }
     .badge.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
     .search {
       width: 100%;
@@ -96,6 +97,7 @@
       padding: 12px;
       margin-bottom: 10px;
     }
+    .card.selected { border-color: var(--accent); background: #1a2233; }
     .card-top {
       display: flex;
       justify-content: space-between;
@@ -103,6 +105,8 @@
       gap: 8px;
       margin-bottom: 6px;
     }
+    .card-top-left { display: flex; align-items: center; gap: 8px; }
+    .chk { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
     .cat {
       font-size: 12px;
       font-weight: 700;
@@ -114,12 +118,7 @@
     .date { font-size: 12px; color: var(--muted); font-weight: 600; }
     .receiver { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
     .sender { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
-    .note-tag {
-      display: inline-block;
-      margin-top: 2px;
-      font-size: 12px;
-      color: #fde68a;
-    }
+    .note-tag { display: inline-block; margin-top: 2px; font-size: 12px; color: #fde68a; }
     .actions { display: flex; gap: 8px; }
     button {
       font-family: inherit;
@@ -132,7 +131,24 @@
     }
     .btn-pick { flex: 1; background: var(--ok); color: #071b0e; }
     .btn-unpick { flex: 1; background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-edit { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
     .btn-del { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .batch-bar {
+      position: fixed;
+      left: 0; right: 0; bottom: 68px;
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      background: #141923;
+      border-top: 1px solid var(--accent);
+      z-index: 32;
+    }
+    .batch-bar.open { display: flex; }
+    .batch-info { font-size: 12px; color: #bfdbfe; font-weight: 700; margin-right: auto; }
+    .batch-btn { padding: 6px 10px; font-size: 12px; background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .batch-btn.apply { background: var(--accent); border-color: var(--accent); color: #fff; }
     .bottom-bar {
       position: fixed;
       left: 0; right: 0; bottom: 0;
@@ -191,7 +207,7 @@
     .toast {
       position: fixed;
       left: 50%;
-      bottom: 84px;
+      bottom: 132px;
       transform: translateX(-50%);
       background: #111827;
       color: #fff;
@@ -213,6 +229,7 @@
     <div class="top-row">
       <h1>會客室信件管理</h1>
       <div class="badges">
+        <button class="badge" id="selectModeBtn" onclick="toggleSelectMode()">☑ 批次</button>
         <button class="badge" id="syncBtn" onclick="loadData()">↻ 同步</button>
         <span class="badge danger" id="pendingBadge">待領 0 件</span>
       </div>
@@ -230,6 +247,18 @@
 
   <div class="container" id="list">
     <div class="status-msg">載入中...</div>
+  </div>
+
+  <div class="batch-bar" id="batchBar">
+    <span class="batch-info" id="batchInfo">已選 0 筆</span>
+    <button class="batch-btn" onclick="selectAllFiltered()">全選目前</button>
+    <select id="batchCategory" style="padding:6px 8px;border-radius:8px;background:var(--bg);color:var(--text);border:1px solid var(--border);font-size:12px;">
+      <option value="信件">改為信件</option>
+      <option value="包裹">改為包裹</option>
+      <option value="供售站">改為供售站</option>
+    </select>
+    <button class="batch-btn apply" onclick="applyBatchCategory()">套用</button>
+    <button class="batch-btn" onclick="clearSelection()">取消</button>
   </div>
 
   <div class="bottom-bar">
@@ -268,6 +297,37 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal">
+      <h2>編輯收發資料</h2>
+      <input type="hidden" id="editId" />
+      <div class="field">
+        <label>類別</label>
+        <select id="editCategory">
+          <option value="包裹">包裹</option>
+          <option value="供售站">供售站</option>
+          <option value="信件">信件</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>日期</label>
+        <input id="editDate" type="text" placeholder="例如 12/18" />
+      </div>
+      <div class="field">
+        <label>收件人 / 單位</label>
+        <input id="editReceiver" type="text" />
+      </div>
+      <div class="field">
+        <label>寄件人 / 備註</label>
+        <input id="editSender" type="text" placeholder="可用（...）或 備考：..." />
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeModals()">取消</button>
+        <button class="btn-save" onclick="saveEdit()">更新並同步</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="importModal">
     <div class="modal">
       <h2>貼上備忘錄批次匯入</h2>
@@ -290,6 +350,9 @@
     let items = [];
     let currentTab = 'pending';
     let loadError = '';
+    let selectMode = false;
+    let selectedIds = new Set();
+    let currentFiltered = [];
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -304,6 +367,54 @@
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       if (el) el.classList.add('active');
       render();
+    }
+
+    function toggleSelectMode() {
+      selectMode = !selectMode;
+      document.getElementById('selectModeBtn').classList.toggle('active', selectMode);
+      if (!selectMode) selectedIds.clear();
+      updateBatchBar();
+      render();
+    }
+
+    function toggleSelectId(id) {
+      const key = String(id);
+      if (selectedIds.has(key)) selectedIds.delete(key);
+      else selectedIds.add(key);
+      updateBatchBar();
+      render();
+    }
+
+    function selectAllFiltered() {
+      currentFiltered.forEach(i => selectedIds.add(String(i.id)));
+      updateBatchBar();
+      render();
+    }
+
+    function clearSelection() {
+      selectedIds.clear();
+      selectMode = false;
+      document.getElementById('selectModeBtn').classList.remove('active');
+      updateBatchBar();
+      render();
+    }
+
+    function updateBatchBar() {
+      const bar = document.getElementById('batchBar');
+      document.getElementById('batchInfo').textContent = `已選 ${selectedIds.size} 筆`;
+      bar.classList.toggle('open', selectMode);
+    }
+
+    async function applyBatchCategory() {
+      const ids = Array.from(selectedIds);
+      if (!ids.length) { showToast('請先勾選至少一筆'); return; }
+      const category = document.getElementById('batchCategory').value;
+      const idSet = new Set(ids);
+      items.forEach(i => { if (idSet.has(String(i.id))) i.category = category; });
+      clearSelection();
+      render();
+      await postAction({ action: 'batchEditCategory', ids, category });
+      showToast(`已將 ${ids.length} 筆改為「${category}」`);
     }
 
     function normalizeDate(raw) {
@@ -404,6 +515,7 @@
           [i.category, i.date, i.receiver, i.sender].some(v => String(v || '').toLowerCase().includes(q))
         );
       }
+      currentFiltered = filtered;
 
       if (!filtered.length) {
         listEl.innerHTML = '<div class="status-msg">目前沒有符合的項目</div>';
@@ -412,10 +524,14 @@
 
       listEl.innerHTML = filtered.map(i => {
         const sn = splitSenderAndNote(i.sender);
+        const checked = selectedIds.has(String(i.id));
         return `
-        <div class="card">
+        <div class="card ${checked ? 'selected' : ''}" ${selectMode ? `onclick="toggleSelectId('${escapeAttr(i.id)}')"` : ''}>
           <div class="card-top">
-            <span class="cat">${escapeHtml(i.category || '信件')}</span>
+            <div class="card-top-left">
+              ${selectMode ? `<input type="checkbox" class="chk" ${checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleSelectId('${escapeAttr(i.id)}')" />` : ''}
+              <span class="cat">${escapeHtml(i.category || '信件')}</span>
+            </div>
             <span class="date">${escapeHtml(i.date || '無日期')}${i.picked && i.pickedAt ? ' · 已領 ' + escapeHtml(i.pickedAt) : ''}</span>
           </div>
           <div class="receiver">${escapeHtml(i.receiver || '')}</div>
@@ -423,16 +539,48 @@
             ${sn.main ? escapeHtml(sn.main) : (sn.note ? '' : '—')}
             ${sn.note ? `<div class="note-tag">備註：${escapeHtml(sn.note)}</div>` : ''}
           </div>
+          ${selectMode ? '' : `
           <div class="actions">
             ${i.picked
               ? `<button class="btn-unpick" onclick="togglePick('${escapeAttr(i.id)}', false)">改回待領</button>`
               : `<button class="btn-pick" onclick="togglePick('${escapeAttr(i.id)}', true)">標記已領取</button>`
             }
+            <button class="btn-edit" onclick="openEditModal('${escapeAttr(i.id)}')">編輯</button>
             <button class="btn-del" onclick="deleteItem('${escapeAttr(i.id)}')">刪除</button>
-          </div>
+          </div>`}
         </div>
       `;
       }).join('');
+    }
+
+    function openEditModal(id) {
+      const target = items.find(i => String(i.id) === String(id));
+      if (!target) return;
+      document.getElementById('editId').value = target.id;
+      document.getElementById('editCategory').value = target.category || '信件';
+      document.getElementById('editDate').value = target.date || '';
+      document.getElementById('editReceiver').value = target.receiver || '';
+      document.getElementById('editSender').value = target.sender || '';
+      document.getElementById('editModal').classList.add('open');
+    }
+
+    async function saveEdit() {
+      const id = document.getElementById('editId').value;
+      const receiver = document.getElementById('editReceiver').value.trim();
+      if (!receiver) { showToast('請輸入收件人或單位'); return; }
+      const updated = {
+        id,
+        category: document.getElementById('editCategory').value,
+        date: normalizeDate(document.getElementById('editDate').value),
+        receiver,
+        sender: document.getElementById('editSender').value.trim()
+      };
+      const target = items.find(i => String(i.id) === String(id));
+      if (target) Object.assign(target, updated);
+      closeModals();
+      render();
+      await postAction({ action: 'edit', item: updated });
+      showToast('已更新並同步');
     }
 
     async function togglePick(id, picked) {
@@ -599,12 +747,8 @@
             undated.push(`🔴不明日期${cat}：收件人：${rec}${sen ? `/寄件人：${sen}` : ''}`);
           }
         }
-        if (dated.length) {
-          blocks.push(`🔴${cat}\n${dated.join('\n')}`);
-        }
-        if (undated.length) {
-          blocks.push(undated.join('\n'));
-        }
+        if (dated.length) blocks.push(`🔴${cat}\n${dated.join('\n')}`);
+        if (undated.length) blocks.push(undated.join('\n'));
       }
 
       const output = blocks.join('\n\n');
