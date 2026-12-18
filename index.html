@@ -442,21 +442,23 @@
         if (/供售站/.test(line) && line.length <= 16) { cat = '供售站'; continue; }
         if (/信件/.test(line) && line.length <= 16) { cat = '信件'; continue; }
 
-        const clean = line.replace(/^[-*•·\d.、)\]]+\s*/, '');
+        let clean = line.replace(/^[^\d\u4e00-\u9fffA-Za-z]+/, '').replace(/^[-*•·\d.、)\]]+\s*/, '');
 
-        // 支援 12/02收件-收件人：xxx 或 12/2 單位 姓名
-        const dateMatch = clean.match(/^(\d{1,2}\/\d{1,2})\s*(.*)$/);
         let date = '';
-        let rest = clean;
+        const dateMatch = clean.match(/^(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*(.*)$/);
+        const cnDateMatch = clean.match(/^(\d{1,2})\s*月\s*(\d{1,2})\s*日?\s*(.*)$/);
         if (dateMatch) {
-          date = dateMatch[1];
-          rest = dateMatch[2].trim();
+          date = `${Number(dateMatch[1])}/${String(dateMatch[2]).padStart(2, '0')}`;
+          clean = dateMatch[3].trim();
+        } else if (cnDateMatch) {
+          date = `${Number(cnDateMatch[1])}/${String(cnDateMatch[2]).padStart(2, '0')}`;
+          clean = cnDateMatch[3].trim();
         }
 
-        let receiver = rest;
+        let receiver = clean;
         let sender = '';
 
-        const splitMatch = rest.match(/^(.*?)\s*[-－–—]\s*(收件人|寄件人|備註)[:：]\s*(.+)$/);
+        const splitMatch = clean.match(/^(.*?)\s*[-－–—]\s*(收件人|寄件人|備註)[:：]\s*(.+)$/);
         if (splitMatch) {
           const prefix = splitMatch[1].trim();
           const label = splitMatch[2];
@@ -468,9 +470,13 @@
             receiver = val;
             sender = prefix;
           }
+          if (!date) {
+            const subDate = prefix.match(/(\d{1,2}\/\d{1,2})/);
+            if (subDate) date = subDate[1];
+          }
         } else {
-          const parts = rest.split(/\s+/);
-          receiver = parts[0] || rest;
+          const parts = clean.split(/\s+/);
+          receiver = parts[0] || clean;
           sender = parts.slice(1).join(' ');
         }
 
