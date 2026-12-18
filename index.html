@@ -12,7 +12,6 @@
       --text: #f3f5f8;
       --muted: #9aa3b2;
       --accent: #3b82f6;
-      --accent-2: #2563eb;
       --danger: #ef4444;
       --ok: #22c55e;
       --border: #2c3240;
@@ -88,12 +87,7 @@
       font-weight: 600;
     }
     .container { padding: 10px 14px; }
-    .status-msg {
-      text-align: center;
-      padding: 18px 12px;
-      color: var(--muted);
-      font-size: 14px;
-    }
+    .status-msg { text-align: center; padding: 18px 12px; color: var(--muted); font-size: 14px; }
     .status-msg.err { color: #f87171; }
     .card {
       background: var(--card);
@@ -120,6 +114,12 @@
     .date { font-size: 12px; color: var(--muted); font-weight: 600; }
     .receiver { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
     .sender { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+    .note-tag {
+      display: inline-block;
+      margin-top: 2px;
+      font-size: 12px;
+      color: #fde68a;
+    }
     .actions { display: flex; gap: 8px; }
     button {
       font-family: inherit;
@@ -217,7 +217,7 @@
         <span class="badge danger" id="pendingBadge">待領 0 件</span>
       </div>
     </div>
-    <input class="search" id="searchInput" type="search" placeholder="搜尋收件人、寄件人、單位或日期..." oninput="render()" />
+    <input class="search" id="searchInput" type="search" placeholder="搜尋收件人、寄件人、單位、備註或日期..." oninput="render()" />
   </header>
 
   <div class="tabs" id="tabs">
@@ -238,7 +238,6 @@
     <button class="bar-btn" onclick="copyHandover()">📋 複製交接清單</button>
   </div>
 
-  <!-- 新增單筆 -->
   <div class="modal-backdrop" id="addModal">
     <div class="modal">
       <h2>新增單筆收發</h2>
@@ -260,7 +259,7 @@
       </div>
       <div class="field">
         <label>寄件人 / 備註</label>
-        <input id="addSender" type="text" placeholder="例如 黑貓 / 家屬" />
+        <input id="addSender" type="text" placeholder="例如 黑貓（三箱）或 備考：急件" />
       </div>
       <div class="modal-actions">
         <button class="btn-cancel" onclick="closeModals()">取消</button>
@@ -269,12 +268,11 @@
     </div>
   </div>
 
-  <!-- 貼上匯入 -->
   <div class="modal-backdrop" id="importModal">
     <div class="modal">
       <h2>貼上備忘錄批次匯入</h2>
       <div class="field">
-        <label>支援 🔴包裹 / 🔴供售站 / 🔴信件 區塊、12/02收件-收件人：xxx 或單行「日期 收件人 寄件人」</label>
+        <label>自動把「備考：...」與括號內容（ ）歸入備註欄</label>
         <textarea id="importText" placeholder="貼上備忘錄清單..."></textarea>
       </div>
       <div class="modal-actions">
@@ -308,6 +306,54 @@
       render();
     }
 
+    function normalizeDate(raw) {
+      const s = String(raw || '').trim();
+      if (!s || s === '無日期') return '';
+      if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+        const d = new Date(s);
+        if (!isNaN(d.getTime())) {
+          const tw = new Date(d.getTime() + 8 * 3600 * 1000);
+          return `${String(tw.getUTCMonth() + 1).padStart(2, '0')}/${String(tw.getUTCDate()).padStart(2, '0')}`;
+        }
+      }
+      const m = s.match(/^(\d{1,2})\s*[\/.-]\s*(\d{1,2})$/);
+      if (m) return `${String(Number(m[1])).padStart(2, '0')}/${String(Number(m[2])).padStart(2, '0')}`;
+      return s;
+    }
+
+    function extractNotes(text) {
+      const notes = [];
+      let cleaned = String(text || '');
+      cleaned = cleaned.replace(/[（(]([^）)]+)[）)]/g, (_, inner) => {
+        const val = inner.trim();
+        if (val) notes.push(val);
+        return '';
+      });
+      cleaned = cleaned.replace(/備[考註][:：]\s*([^\s/]+(?:\s+[^\s/]+)*)/g, (_, inner) => {
+        const val = inner.replace(/[）)]$/, '').trim();
+        if (val) notes.push(`備考：${val}`);
+        return '';
+      });
+      return { text: cleaned.trim(), notes };
+    }
+
+    function splitSenderAndNote(rawSender) {
+      const s = String(rawSender || '').trim();
+      if (!s) return { main: '', note: '' };
+      const { text, notes } = extractNotes(s);
+      return { main: text, note: notes.join('、') };
+    }
+
+    function formatRocStamp() {
+      const now = new Date();
+      const rocYear = now.getFullYear() - 1911;
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mi = String(now.getMinutes()).padStart(2, '0');
+      return `${rocYear}${mm}${dd}${hh}${mi}`;
+    }
+
     async function loadData() {
       const btn = document.getElementById('syncBtn');
       btn.textContent = '同步中...';
@@ -316,7 +362,9 @@
         const res = await fetch(API_URL + '?t=' + Date.now(), { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
-        items = Array.isArray(data) ? data : [];
+        items = Array.isArray(data)
+          ? data.map(row => ({ ...row, date: normalizeDate(row.date) }))
+          : [];
       } catch (err) {
         loadError = '讀取雲端資料失敗，請確認網址與權限';
       } finally {
@@ -362,14 +410,19 @@
         return;
       }
 
-      listEl.innerHTML = filtered.map(i => `
+      listEl.innerHTML = filtered.map(i => {
+        const sn = splitSenderAndNote(i.sender);
+        return `
         <div class="card">
           <div class="card-top">
             <span class="cat">${escapeHtml(i.category || '信件')}</span>
             <span class="date">${escapeHtml(i.date || '無日期')}${i.picked && i.pickedAt ? ' · 已領 ' + escapeHtml(i.pickedAt) : ''}</span>
           </div>
           <div class="receiver">${escapeHtml(i.receiver || '')}</div>
-          <div class="sender">${escapeHtml(i.sender || '—')}</div>
+          <div class="sender">
+            ${sn.main ? escapeHtml(sn.main) : (sn.note ? '' : '—')}
+            ${sn.note ? `<div class="note-tag">備註：${escapeHtml(sn.note)}</div>` : ''}
+          </div>
           <div class="actions">
             ${i.picked
               ? `<button class="btn-unpick" onclick="togglePick('${escapeAttr(i.id)}', false)">改回待領</button>`
@@ -378,7 +431,8 @@
             <button class="btn-del" onclick="deleteItem('${escapeAttr(i.id)}')">刪除</button>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
 
     async function togglePick(id, picked) {
@@ -399,7 +453,7 @@
 
     function openAddModal() {
       const now = new Date();
-      document.getElementById('addDate').value = `${now.getMonth() + 1}/${now.getDate()}`;
+      document.getElementById('addDate').value = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
       document.getElementById('addReceiver').value = '';
       document.getElementById('addSender').value = '';
       document.getElementById('addModal').classList.add('open');
@@ -418,7 +472,7 @@
       const item = {
         id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         category: document.getElementById('addCategory').value,
-        date: document.getElementById('addDate').value.trim(),
+        date: normalizeDate(document.getElementById('addDate').value),
         receiver: document.getElementById('addReceiver').value.trim(),
         sender: document.getElementById('addSender').value.trim(),
         picked: false,
@@ -438,57 +492,76 @@
       const parsed = [];
 
       for (const line of lines) {
-        if (/包裹/.test(line) && line.length <= 16) { cat = '包裹'; continue; }
-        if (/供售站/.test(line) && line.length <= 16) { cat = '供售站'; continue; }
-        if (/信件/.test(line) && line.length <= 16) { cat = '信件'; continue; }
-
-        let clean = line.replace(/^[^\d\u4e00-\u9fffA-Za-z]+/, '');
-        if (!/^\d{1,2}\s*[\/.-]\s*\d{1,2}/.test(clean) && !/^\d{1,2}\s*月/.test(clean)) {
-          clean = clean.replace(/^[-*•·\d.、)\]]+\s*/, '');
+        if (/^會客室\d{9,11}$/.test(line)) continue;
+        if (/^備[考註][:：]/.test(line)) {
+          if (parsed.length > 0) {
+            const noteText = line.replace(/[）)]$/, '').trim();
+            const prev = parsed[parsed.length - 1];
+            prev.sender = prev.sender ? `${prev.sender}（${noteText}）` : noteText;
+          }
+          continue;
         }
+        if (/包裹/.test(line) && line.length <= 16 && !/收件人/.test(line)) { cat = '包裹'; continue; }
+        if (/供售站/.test(line) && line.length <= 16 && !/收件人/.test(line)) { cat = '供售站'; continue; }
+        if (/信件/.test(line) && line.length <= 16 && !/收件人/.test(line)) { cat = '信件'; continue; }
 
         let date = '';
-        const dateMatch = clean.match(/^(\d{1,2})\s*[\/.-]\s*(\d{1,2})\s*(.*)$/);
-        const cnDateMatch = clean.match(/^(\d{1,2})\s*月\s*(\d{1,2})\s*日?\s*(.*)$/);
-        if (dateMatch) {
-          date = `${Number(dateMatch[1])}/${String(dateMatch[2]).padStart(2, '0')}`;
-          clean = dateMatch[3].trim();
-        } else if (cnDateMatch) {
-          date = `${Number(cnDateMatch[1])}/${String(cnDateMatch[2]).padStart(2, '0')}`;
-          clean = cnDateMatch[3].trim();
-        }
-
-        let receiver = clean;
+        let receiver = '';
         let sender = '';
 
-        const splitMatch = clean.match(/^(.*?)\s*[-－–—]\s*(收件人|寄件人|備註)[:：]\s*(.+)$/);
-        if (splitMatch) {
-          const prefix = splitMatch[1].trim();
-          const label = splitMatch[2];
-          const val = splitMatch[3].trim();
-          if (label === '寄件人') {
-            receiver = prefix || val;
-            sender = val;
-          } else {
-            receiver = val;
-            sender = prefix;
-          }
-          if (!date) {
-            const subDate = prefix.match(/(\d{1,2}\/\d{1,2})/);
-            if (subDate) date = subDate[1];
-          }
-        } else {
-          const parts = clean.split(/\s+/);
-          receiver = parts[0] || clean;
-          sender = parts.slice(1).join(' ');
+        const unknownMatch = line.match(/^不明日期(包裹|供售站|信件)?[:：]\s*收件人[:：]\s*([^\/\s]+)\s*\/\s*寄件人[:：]\s*(.+)$/);
+        if (unknownMatch) {
+          const recEx = extractNotes(unknownMatch[2]);
+          const senEx = extractNotes(unknownMatch[3]);
+          const allNotes = [...recEx.notes, ...senEx.notes];
+          parsed.push({
+            id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+            category: unknownMatch[1] || cat,
+            date: '',
+            receiver: recEx.text,
+            sender: senEx.text + (allNotes.length ? allNotes.map(n => `（${n}）`).join('') : ''),
+            picked: false,
+            pickedAt: ''
+          });
+          continue;
         }
 
+        const formattedMatch = line.match(/^(\d{1,2}\/\d{1,2})收件[-－–—]收件人[:：]\s*([^\/\s]+)\s*\/\s*寄件人[:：]\s*(.+)$/);
+        if (formattedMatch) {
+          date = normalizeDate(formattedMatch[1]);
+          receiver = formattedMatch[2].trim();
+          sender = formattedMatch[3].trim();
+        } else {
+          const isoMatch = line.match(/^(\d{4}-\d{2}-\d{2}T[^\s]+)\s+(.+)$/);
+          let rest = line;
+          if (isoMatch) {
+            date = normalizeDate(isoMatch[1]);
+            rest = isoMatch[2].trim();
+          } else {
+            const mdMatch = line.match(/^(\d{1,2}\/\d{1,2})\s+(.+)$/);
+            if (mdMatch) {
+              date = normalizeDate(mdMatch[1]);
+              rest = mdMatch[2].trim();
+            }
+          }
+          rest = rest.replace(/\s*收件$/, '').trim();
+          const senderSplit = rest.split(/\/寄件人[:：]\s*/);
+          receiver = (senderSplit[0] || '').trim();
+          sender = (senderSplit[1] || '').trim();
+        }
+
+        const recEx = extractNotes(receiver);
+        const senEx = extractNotes(sender);
+        const allNotes = [...recEx.notes, ...senEx.notes];
+        const finalSender = senEx.text + (allNotes.length ? allNotes.map(n => `（${n}）`).join('') : '');
+
+        if (!recEx.text) continue;
         parsed.push({
           id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
           category: cat,
           date,
-          receiver,
-          sender,
+          receiver: recEx.text,
+          sender: finalSender,
           picked: false,
           pickedAt: ''
         });
@@ -509,13 +582,34 @@
 
     async function copyHandover() {
       const pending = items.filter(i => !i.picked);
-      const groups = ['包裹', '供售站', '信件'].map(cat => {
+      const stamp = formatRocStamp();
+      const blocks = [`會客室${stamp}`];
+
+      for (const cat of ['包裹', '供售站', '信件']) {
         const list = pending.filter(i => i.category === cat);
-        const body = list.map(i => `${i.date ? i.date + ' ' : ''}${i.receiver}${i.sender ? ' ' + i.sender : ''}`).join('\n');
-        return `🔴${cat}（${list.length}）\n${body || '無'}`;
-      }).join('\n\n');
+        const dated = [];
+        const undated = [];
+        for (const i of list) {
+          const d = normalizeDate(i.date);
+          const rec = i.receiver || '';
+          const sen = i.sender || '';
+          if (d) {
+            dated.push(`${d}收件-收件人：${rec}${sen ? `/寄件人：${sen}` : ''}`);
+          } else {
+            undated.push(`🔴不明日期${cat}：收件人：${rec}${sen ? `/寄件人：${sen}` : ''}`);
+          }
+        }
+        if (dated.length) {
+          blocks.push(`🔴${cat}\n${dated.join('\n')}`);
+        }
+        if (undated.length) {
+          blocks.push(undated.join('\n'));
+        }
+      }
+
+      const output = blocks.join('\n\n');
       try {
-        await navigator.clipboard.writeText(groups);
+        await navigator.clipboard.writeText(output);
         showToast('已複製交接清單');
       } catch {
         showToast('複製失敗，請手動選取');
