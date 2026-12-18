@@ -105,7 +105,7 @@
       gap: 8px;
       margin-bottom: 6px;
     }
-    .card-top-left { display: flex; align-items: center; gap: 8px; }
+    .card-top-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .chk { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
     .cat {
       font-size: 12px;
@@ -115,7 +115,17 @@
       background: rgba(59, 130, 246, 0.16);
       color: #93c5fd;
     }
-    .date { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .code-tag {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+    }
+    .code-pkg { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.35); }
+    .code-store { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border-color: rgba(168, 85, 247, 0.35); }
+    .code-mail { background: rgba(251, 191, 36, 0.16); color: #fde68a; border-color: rgba(251, 191, 36, 0.35); }
+    .date { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
     .receiver { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
     .sender { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
     .note-tag { display: inline-block; margin-top: 2px; font-size: 12px; color: #fde68a; }
@@ -234,7 +244,7 @@
         <span class="badge danger" id="pendingBadge">待領 0 件</span>
       </div>
     </div>
-    <input class="search" id="searchInput" type="search" placeholder="搜尋收件人、寄件人、單位、備註或日期..." oninput="render()" />
+    <input class="search" id="searchInput" type="search" placeholder="搜尋收件人、寄件人、編號、備註或日期..." oninput="render()" />
   </header>
 
   <div class="tabs" id="tabs">
@@ -283,12 +293,16 @@
         <input id="addDate" type="text" placeholder="例如 12/18" />
       </div>
       <div class="field">
+        <label id="addCodeLabel">包裹編號（自動帶入當天流水號）</label>
+        <input id="addCode" type="text" placeholder="例如 121801" />
+      </div>
+      <div class="field">
         <label>收件人 / 單位</label>
         <input id="addReceiver" type="text" placeholder="例如 一營 王大明" />
       </div>
       <div class="field">
         <label>寄件人 / 備註</label>
-        <input id="addSender" type="text" placeholder="例如 黑貓（三箱）或 備考：急件" />
+        <input id="addSender" type="text" placeholder="例如 黑貓 或 備考：急件" />
       </div>
       <div class="modal-actions">
         <button class="btn-cancel" onclick="closeModals()">取消</button>
@@ -312,6 +326,10 @@
       <div class="field">
         <label>日期</label>
         <input id="editDate" type="text" placeholder="例如 12/18" />
+      </div>
+      <div class="field">
+        <label id="editCodeLabel">包裹編號</label>
+        <input id="editCode" type="text" placeholder="例如 121801" />
       </div>
       <div class="field">
         <label>收件人 / 單位</label>
@@ -346,6 +364,19 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbxbhMefYqudOJPTn3hCGT6wyuDc0fwgJlvxmg_5cWQTzToz0e0KC4fEOXCYBPDArJtK/exec';
+    const CATEGORIES = ['包裹', '供售站', '信件'];
+
+    const CODE_PREFIX_MAP = {
+      '包裹': '包裹編號',
+      '供售站': '供售站編號',
+      '信件': '信件編號'
+    };
+
+    const CODE_CLASS_MAP = {
+      '包裹': 'code-pkg',
+      '供售站': 'code-store',
+      '信件': 'code-mail'
+    };
 
     let items = [];
     let currentTab = 'pending';
@@ -432,6 +463,22 @@
       return s;
     }
 
+    function formatPickedAt(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      if (/^\d{1,2}:\d{2}$/.test(s)) return s;
+      if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+        const d = new Date(s);
+        if (!isNaN(d.getTime())) {
+          const tw = new Date(d.getTime() + 8 * 3600 * 1000);
+          const hh = String(tw.getUTCHours()).padStart(2, '0');
+          const mm = String(tw.getUTCMinutes()).padStart(2, '0');
+          return `${hh}:${mm}`;
+        }
+      }
+      return s;
+    }
+
     function extractNotes(text) {
       const notes = [];
       let cleaned = String(text || '');
@@ -448,11 +495,53 @@
       return { text: cleaned.trim(), notes };
     }
 
-    function splitSenderAndNote(rawSender) {
-      const s = String(rawSender || '').trim();
-      if (!s) return { main: '', note: '' };
+    function splitSenderAndCode(rawSender) {
+      let s = String(rawSender || '').trim();
+      let code = '';
+
+      const tailMatch = s.match(/^(.*?)(?:\s*[|｜]\s*)?(?:(包裹編號|供售站編號|信件編號|編號)\s*[:：]?\s*)(\d{6,})$/);
+      if (tailMatch) {
+        s = tailMatch[1].trim();
+        code = tailMatch[3];
+      } else {
+        const headMatch = s.match(/^(?:(包裹編號|供售站編號|信件編號|包裹|供售站|信件|編號)\s*[:：]\s*)?(\d{6,})(?:\s*[|｜/]\s*|\s+)?/);
+        if (headMatch) {
+          code = headMatch[2];
+          s = s.slice(headMatch[0].length).trim();
+        }
+      }
+
       const { text, notes } = extractNotes(s);
-      return { main: text, note: notes.join('、') };
+      return { code, main: text, note: notes.join('、') };
+    }
+
+    function composeSenderWithCode(category, code, sender) {
+      const cleanCode = String(code || '').trim();
+      const cleanSender = String(sender || '').trim();
+      if (!cleanCode) return cleanSender;
+      const tag = `編號${cleanCode}`;
+      return cleanSender ? `${cleanSender}|${tag}` : tag;
+    }
+
+    function getNextCode(category, dateStr) {
+      const norm = normalizeDate(dateStr);
+      const m = norm.match(/^(\d{2})\/(\d{2})$/);
+      if (!m) return '';
+      const prefix = `${m[1]}${m[2]}`;
+      let maxSeq = 0;
+
+      for (const item of items) {
+        if (item.category !== category) continue;
+        const parsed = splitSenderAndCode(item.sender);
+        const hay = `${parsed.code} ${item.sender || ''} ${item.receiver || ''}`;
+        const re = new RegExp(`(?:^|[^0-9])${prefix}(\\d{2,})(?!\\d)`, 'g');
+        let match;
+        while ((match = re.exec(hay)) !== null) {
+          const n = parseInt(match[1], 10);
+          if (n > maxSeq) maxSeq = n;
+        }
+      }
+      return `${prefix}${String(maxSeq + 1).padStart(2, '0')}`;
     }
 
     function formatRocStamp() {
@@ -474,7 +563,11 @@
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         items = Array.isArray(data)
-          ? data.map(row => ({ ...row, date: normalizeDate(row.date) }))
+          ? data.map(row => ({
+              ...row,
+              date: normalizeDate(row.date),
+              pickedAt: formatPickedAt(row.pickedAt)
+            }))
           : [];
       } catch (err) {
         loadError = '讀取雲端資料失敗，請確認網址與權限';
@@ -523,21 +616,25 @@
       }
 
       listEl.innerHTML = filtered.map(i => {
-        const sn = splitSenderAndNote(i.sender);
+        const info = splitSenderAndCode(i.sender);
         const checked = selectedIds.has(String(i.id));
+        const pickedLabel = formatPickedAt(i.pickedAt);
+        const codeClass = CODE_CLASS_MAP[i.category] || 'code-pkg';
+        const codeLabel = CODE_PREFIX_MAP[i.category] || '編號';
         return `
         <div class="card ${checked ? 'selected' : ''}" ${selectMode ? `onclick="toggleSelectId('${escapeAttr(i.id)}')"` : ''}>
           <div class="card-top">
             <div class="card-top-left">
               ${selectMode ? `<input type="checkbox" class="chk" ${checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleSelectId('${escapeAttr(i.id)}')" />` : ''}
               <span class="cat">${escapeHtml(i.category || '信件')}</span>
+              ${info.code ? `<span class="code-tag ${codeClass}">${escapeHtml(codeLabel)} ${escapeHtml(info.code)}</span>` : ''}
             </div>
-            <span class="date">${escapeHtml(i.date || '無日期')}${i.picked && i.pickedAt ? ' · 已領 ' + escapeHtml(i.pickedAt) : ''}</span>
+            <span class="date">${escapeHtml(i.date || '無日期')}${i.picked && pickedLabel ? ' · 已領 ' + escapeHtml(pickedLabel) : ''}</span>
           </div>
           <div class="receiver">${escapeHtml(i.receiver || '')}</div>
           <div class="sender">
-            ${sn.main ? escapeHtml(sn.main) : (sn.note ? '' : '—')}
-            ${sn.note ? `<div class="note-tag">備註：${escapeHtml(sn.note)}</div>` : ''}
+            ${info.main ? escapeHtml(info.main) : (info.note || info.code ? '' : '—')}
+            ${info.note ? `<div class="note-tag">備註：${escapeHtml(info.note)}</div>` : ''}
           </div>
           ${selectMode ? '' : `
           <div class="actions">
@@ -553,14 +650,24 @@
       }).join('');
     }
 
+    function updateCodeLabels() {
+      const addCat = document.getElementById('addCategory').value;
+      document.getElementById('addCodeLabel').textContent = `${CODE_PREFIX_MAP[addCat] || '編號'}（自動帶入當天流水號）`;
+      const editCat = document.getElementById('editCategory').value;
+      document.getElementById('editCodeLabel').textContent = CODE_PREFIX_MAP[editCat] || '編號';
+    }
+
     function openEditModal(id) {
       const target = items.find(i => String(i.id) === String(id));
       if (!target) return;
+      const info = splitSenderAndCode(target.sender);
       document.getElementById('editId').value = target.id;
       document.getElementById('editCategory').value = target.category || '信件';
       document.getElementById('editDate').value = target.date || '';
+      document.getElementById('editCode').value = info.code || '';
       document.getElementById('editReceiver').value = target.receiver || '';
-      document.getElementById('editSender').value = target.sender || '';
+      document.getElementById('editSender').value = info.main || (info.note ? `（${info.note}）` : '');
+      updateCodeLabels();
       document.getElementById('editModal').classList.add('open');
     }
 
@@ -568,12 +675,15 @@
       const id = document.getElementById('editId').value;
       const receiver = document.getElementById('editReceiver').value.trim();
       if (!receiver) { showToast('請輸入收件人或單位'); return; }
+      const category = document.getElementById('editCategory').value;
+      const code = document.getElementById('editCode').value.trim();
+      const senderRaw = document.getElementById('editSender').value.trim();
       const updated = {
         id,
-        category: document.getElementById('editCategory').value,
+        category,
         date: normalizeDate(document.getElementById('editDate').value),
         receiver,
-        sender: document.getElementById('editSender').value.trim()
+        sender: composeSenderWithCode(category, code, senderRaw)
       };
       const target = items.find(i => String(i.id) === String(id));
       if (target) Object.assign(target, updated);
@@ -585,7 +695,10 @@
 
     async function togglePick(id, picked) {
       const target = items.find(i => String(i.id) === String(id));
-      const pickedAt = picked ? new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }) : '';
+      const now = new Date();
+      const pickedAt = picked
+        ? `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+        : '';
       if (target) { target.picked = picked; target.pickedAt = pickedAt; }
       render();
       await postAction({ action: 'togglePick', id, picked, pickedAt });
@@ -601,9 +714,14 @@
 
     function openAddModal() {
       const now = new Date();
-      document.getElementById('addDate').value = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+      const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+      const catEl = document.getElementById('addCategory');
+      catEl.value = '包裹';
+      document.getElementById('addDate').value = dateStr;
+      document.getElementById('addCode').value = getNextCode(catEl.value, dateStr);
       document.getElementById('addReceiver').value = '';
       document.getElementById('addSender').value = '';
+      updateCodeLabels();
       document.getElementById('addModal').classList.add('open');
     }
 
@@ -617,16 +735,20 @@
     }
 
     async function submitAdd() {
+      const receiver = document.getElementById('addReceiver').value.trim();
+      if (!receiver) { showToast('請輸入收件人或單位'); return; }
+      const category = document.getElementById('addCategory').value;
+      const code = document.getElementById('addCode').value.trim();
+      const senderRaw = document.getElementById('addSender').value.trim();
       const item = {
         id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        category: document.getElementById('addCategory').value,
+        category,
         date: normalizeDate(document.getElementById('addDate').value),
-        receiver: document.getElementById('addReceiver').value.trim(),
-        sender: document.getElementById('addSender').value.trim(),
+        receiver,
+        sender: composeSenderWithCode(category, code, senderRaw),
         picked: false,
         pickedAt: ''
       };
-      if (!item.receiver) { showToast('請輸入收件人或單位'); return; }
       items.push(item);
       closeModals();
       render();
@@ -733,7 +855,7 @@
       const stamp = formatRocStamp();
       const blocks = [`會客室${stamp}`];
 
-      for (const cat of ['包裹', '供售站', '信件']) {
+      for (const cat of CATEGORIES) {
         const list = pending.filter(i => i.category === cat);
         const dated = [];
         const undated = [];
@@ -766,6 +888,19 @@
     function escapeAttr(s) {
       return String(s).replace(/'/g, "\\'");
     }
+
+    function refreshAddCode() {
+      updateCodeLabels();
+      const cat = document.getElementById('addCategory').value;
+      const d = document.getElementById('addDate').value;
+      const codeEl = document.getElementById('addCode');
+      if (!codeEl.value.trim() || /^\d{6,}$/.test(codeEl.value.trim())) {
+        codeEl.value = getNextCode(cat, d);
+      }
+    }
+    document.getElementById('addCategory').addEventListener('change', refreshAddCode);
+    document.getElementById('addDate').addEventListener('change', refreshAddCode);
+    document.getElementById('editCategory').addEventListener('change', updateCodeLabels);
 
     loadData();
   </script>
