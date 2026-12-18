@@ -117,7 +117,7 @@
       background: rgba(59, 130, 246, 0.16);
       color: #93c5fd;
     }
-    .date { font-size: 12px; color: var(--muted); }
+    .date { font-size: 12px; color: var(--muted); font-weight: 600; }
     .receiver { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
     .sender { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
     .actions { display: flex; gap: 8px; }
@@ -274,7 +274,7 @@
     <div class="modal">
       <h2>貼上備忘錄批次匯入</h2>
       <div class="field">
-        <label>支援 🔴包裹 / 🔴供售站 / 🔴信件 區塊或單行「日期 收件人 寄件人」</label>
+        <label>支援 🔴包裹 / 🔴供售站 / 🔴信件 區塊、12/02收件-收件人：xxx 或單行「日期 收件人 寄件人」</label>
         <textarea id="importText" placeholder="貼上備忘錄清單..."></textarea>
       </div>
       <div class="modal-actions">
@@ -366,7 +366,7 @@
         <div class="card">
           <div class="card-top">
             <span class="cat">${escapeHtml(i.category || '信件')}</span>
-            <span class="date">${escapeHtml(i.date || '')}${i.picked && i.pickedAt ? ' · 已領 ' + escapeHtml(i.pickedAt) : ''}</span>
+            <span class="date">${escapeHtml(i.date || '無日期')}${i.picked && i.pickedAt ? ' · 已領 ' + escapeHtml(i.pickedAt) : ''}</span>
           </div>
           <div class="receiver">${escapeHtml(i.receiver || '')}</div>
           <div class="sender">${escapeHtml(i.sender || '—')}</div>
@@ -436,21 +436,44 @@
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       let cat = '信件';
       const parsed = [];
+
       for (const line of lines) {
-        if (/包裹/.test(line) && line.length <= 12) { cat = '包裹'; continue; }
-        if (/供售站/.test(line) && line.length <= 12) { cat = '供售站'; continue; }
-        if (/信件/.test(line) && line.length <= 12) { cat = '信件'; continue; }
+        if (/包裹/.test(line) && line.length <= 16) { cat = '包裹'; continue; }
+        if (/供售站/.test(line) && line.length <= 16) { cat = '供售站'; continue; }
+        if (/信件/.test(line) && line.length <= 16) { cat = '信件'; continue; }
+
         const clean = line.replace(/^[-*•·\d.、)\]]+\s*/, '');
-        const parts = clean.split(/\s+/);
-        let date = '', receiver = '', sender = '';
-        if (parts.length >= 2 && /^\d{1,2}\/\d{1,2}$/.test(parts[0])) {
-          date = parts[0];
-          receiver = parts[1];
-          sender = parts.slice(2).join(' ');
+
+        // 支援 12/02收件-收件人：xxx 或 12/2 單位 姓名
+        const dateMatch = clean.match(/^(\d{1,2}\/\d{1,2})\s*(.*)$/);
+        let date = '';
+        let rest = clean;
+        if (dateMatch) {
+          date = dateMatch[1];
+          rest = dateMatch[2].trim();
+        }
+
+        let receiver = rest;
+        let sender = '';
+
+        const splitMatch = rest.match(/^(.*?)\s*[-－–—]\s*(收件人|寄件人|備註)[:：]\s*(.+)$/);
+        if (splitMatch) {
+          const prefix = splitMatch[1].trim();
+          const label = splitMatch[2];
+          const val = splitMatch[3].trim();
+          if (label === '寄件人') {
+            receiver = prefix || val;
+            sender = val;
+          } else {
+            receiver = val;
+            sender = prefix;
+          }
         } else {
-          receiver = parts[0] || clean;
+          const parts = rest.split(/\s+/);
+          receiver = parts[0] || rest;
           sender = parts.slice(1).join(' ');
         }
+
         parsed.push({
           id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
           category: cat,
