@@ -412,7 +412,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbyjk8irblaNCAgT3d_riapuFqwkgB3m8bFajrRMyv63OVRkNFxPZQTi41ItxZ5JIj_4/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyLda3ol-F1yslT_yY-nzAOzPBl0A6wTLzZF7IP_H_MqCK3Ox1lEDkvDJfhR9WxlsCt/exec';
     const AUTH_KEY = 'guard_mail_token';
     const ROLE_KEY = 'guard_mail_role';
     const CATEGORIES = ['包裹', '供售站', '信件'];
@@ -694,10 +694,11 @@
           pickedAt: formatPickedAt(row.pickedAt)
         }));
       } catch (err) {
+        const msg = `連線或回應異常：${err && err.message ? err.message : err}`;
         if (fromAuth) {
-          document.getElementById('authErr').textContent = '連線失敗，請檢查網路';
+          document.getElementById('authErr').textContent = msg;
         } else {
-          loadError = '讀取雲端資料失敗，請確認網址與權限';
+          loadError = msg;
         }
       } finally {
         btn.textContent = '↻ 同步';
