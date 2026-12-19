@@ -24,6 +24,41 @@
       color: var(--text);
       padding-bottom: 136px;
     }
+    body.viewer-mode .admin-only { display: none !important; }
+    body.viewer-mode .bottom-bar { grid-template-columns: 1fr; }
+    .auth-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-box {
+      width: 100%;
+      max-width: 340px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 16px;
+      text-align: center;
+    }
+    .auth-box h2 { margin: 0 0 8px; font-size: 18px; }
+    .auth-box p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+    .auth-box input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 16px;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+    .auth-err { color: #f87171; font-size: 12px; min-height: 18px; margin-bottom: 6px; }
     header {
       position: sticky;
       top: 0;
@@ -51,6 +86,8 @@
       color: var(--text);
       cursor: pointer;
     }
+    .badge.role { background: rgba(34, 197, 94, 0.14); border-color: rgba(34, 197, 94, 0.35); color: #86efac; cursor: default; }
+    .badge.role.viewer { background: rgba(148, 163, 184, 0.16); border-color: rgba(148, 163, 184, 0.35); color: #cbd5e1; }
     .badge.active { background: rgba(59, 130, 246, 0.24); border-color: var(--accent); color: #bfdbfe; }
     .badge.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
     .search {
@@ -235,12 +272,24 @@
   </style>
 </head>
 <body>
+  <div class="auth-screen" id="authScreen" style="display:none;">
+    <div class="auth-box">
+      <h2>會客室信件管理</h2>
+      <p>請輸入通行碼（只需輸入一次）</p>
+      <input id="authInput" type="password" placeholder="輸入通行碼" onkeydown="if(event.key==='Enter') submitAuth()" />
+      <div class="auth-err" id="authErr"></div>
+      <button class="btn-save" style="width:100%;" onclick="submitAuth()">進入系統</button>
+    </div>
+  </div>
+
   <header>
     <div class="top-row">
       <h1>會客室信件管理</h1>
       <div class="badges">
-        <button class="badge" id="selectModeBtn" onclick="toggleSelectMode()">☑ 批次</button>
+        <span class="badge role viewer" id="roleBadge">檢視模式</span>
+        <button class="badge admin-only" id="selectModeBtn" onclick="toggleSelectMode()">☑ 批次</button>
         <button class="badge" id="syncBtn" onclick="loadData()">↻ 同步</button>
+        <button class="badge" onclick="logoutAuth()">🔒 鎖定</button>
         <span class="badge danger" id="pendingBadge">待領 0 件</span>
       </div>
     </div>
@@ -259,7 +308,7 @@
     <div class="status-msg">載入中...</div>
   </div>
 
-  <div class="batch-bar" id="batchBar">
+  <div class="batch-bar admin-only" id="batchBar">
     <span class="batch-info" id="batchInfo">已選 0 筆</span>
     <button class="batch-btn" onclick="selectAllFiltered()">全選目前</button>
     <select id="batchCategory" style="padding:6px 8px;border-radius:8px;background:var(--bg);color:var(--text);border:1px solid var(--border);font-size:12px;">
@@ -272,8 +321,8 @@
   </div>
 
   <div class="bottom-bar">
-    <button class="bar-btn primary" onclick="openAddModal()">+ 新增單筆</button>
-    <button class="bar-btn" onclick="openImportModal()">📥 貼上匯入</button>
+    <button class="bar-btn primary admin-only" onclick="openAddModal()">+ 新增單筆</button>
+    <button class="bar-btn admin-only" onclick="openImportModal()">📥 貼上匯入</button>
     <button class="bar-btn" onclick="copyHandover()">📋 複製交接清單</button>
   </div>
 
@@ -290,11 +339,11 @@
       </div>
       <div class="field">
         <label>日期</label>
-        <input id="addDate" type="text" placeholder="例如 12/18" />
+        <input id="addDate" type="text" placeholder="例如 12/19" />
       </div>
       <div class="field">
         <label id="addCodeLabel">包裹編號（自動帶入當天流水號）</label>
-        <input id="addCode" type="text" placeholder="例如 121801" />
+        <input id="addCode" type="text" placeholder="例如 121901" />
       </div>
       <div class="field">
         <label>收件人 / 單位</label>
@@ -325,11 +374,11 @@
       </div>
       <div class="field">
         <label>日期</label>
-        <input id="editDate" type="text" placeholder="例如 12/18" />
+        <input id="editDate" type="text" placeholder="例如 12/19" />
       </div>
       <div class="field">
         <label id="editCodeLabel">包裹編號</label>
-        <input id="editCode" type="text" placeholder="例如 121801" />
+        <input id="editCode" type="text" placeholder="例如 121901" />
       </div>
       <div class="field">
         <label>收件人 / 單位</label>
@@ -363,7 +412,9 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbxbhMefYqudOJPTn3hCGT6wyuDc0fwgJlvxmg_5cWQTzToz0e0KC4fEOXCYBPDArJtK/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyjk8irblaNCAgT3d_riapuFqwkgB3m8bFajrRMyv63OVRkNFxPZQTi41ItxZ5JIj_4/exec';
+    const AUTH_KEY = 'guard_mail_token';
+    const ROLE_KEY = 'guard_mail_role';
     const CATEGORIES = ['包裹', '供售站', '信件'];
 
     const CODE_PREFIX_MAP = {
@@ -378,12 +429,56 @@
       '信件': 'code-mail'
     };
 
+    let authToken = localStorage.getItem(AUTH_KEY) || '';
+    let userRole = localStorage.getItem(ROLE_KEY) || 'viewer';
     let items = [];
     let currentTab = 'pending';
     let loadError = '';
     let selectMode = false;
     let selectedIds = new Set();
     let currentFiltered = [];
+
+    function isAdmin() {
+      return userRole === 'admin';
+    }
+
+    function applyRoleUI() {
+      document.body.classList.toggle('viewer-mode', !isAdmin());
+      const badge = document.getElementById('roleBadge');
+      if (isAdmin()) {
+        badge.textContent = '管理員';
+        badge.classList.remove('viewer');
+      } else {
+        badge.textContent = '檢視模式';
+        badge.classList.add('viewer');
+        clearSelection();
+      }
+    }
+
+    function submitAuth() {
+      const input = document.getElementById('authInput').value.trim();
+      if (!input) {
+        document.getElementById('authErr').textContent = '請輸入通行碼';
+        return;
+      }
+      authToken = input;
+      document.getElementById('authErr').textContent = '驗證中...';
+      loadData(true);
+    }
+
+    function logoutAuth() {
+      localStorage.removeItem(AUTH_KEY);
+      localStorage.removeItem(ROLE_KEY);
+      authToken = '';
+      userRole = 'viewer';
+      items = [];
+      clearSelection();
+      applyRoleUI();
+      document.getElementById('authInput').value = '';
+      document.getElementById('authErr').textContent = '';
+      document.getElementById('authScreen').style.display = 'flex';
+      render();
+    }
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -401,6 +496,7 @@
     }
 
     function toggleSelectMode() {
+      if (!isAdmin()) { showToast('檢視模式無法批次修改'); return; }
       selectMode = !selectMode;
       document.getElementById('selectModeBtn').classList.toggle('active', selectMode);
       if (!selectMode) selectedIds.clear();
@@ -409,6 +505,7 @@
     }
 
     function toggleSelectId(id) {
+      if (!isAdmin()) return;
       const key = String(id);
       if (selectedIds.has(key)) selectedIds.delete(key);
       else selectedIds.add(key);
@@ -417,6 +514,7 @@
     }
 
     function selectAllFiltered() {
+      if (!isAdmin()) return;
       currentFiltered.forEach(i => selectedIds.add(String(i.id)));
       updateBatchBar();
       render();
@@ -425,7 +523,8 @@
     function clearSelection() {
       selectedIds.clear();
       selectMode = false;
-      document.getElementById('selectModeBtn').classList.remove('active');
+      const btn = document.getElementById('selectModeBtn');
+      if (btn) btn.classList.remove('active');
       updateBatchBar();
       render();
     }
@@ -433,10 +532,11 @@
     function updateBatchBar() {
       const bar = document.getElementById('batchBar');
       document.getElementById('batchInfo').textContent = `已選 ${selectedIds.size} 筆`;
-      bar.classList.toggle('open', selectMode);
+      bar.classList.toggle('open', isAdmin() && selectMode);
     }
 
     async function applyBatchCategory() {
+      if (!isAdmin()) { showToast('檢視模式無法修改'); return; }
       const ids = Array.from(selectedIds);
       if (!ids.length) { showToast('請先勾選至少一筆'); return; }
       const category = document.getElementById('batchCategory').value;
@@ -554,23 +654,51 @@
       return `${rocYear}${mm}${dd}${hh}${mi}`;
     }
 
-    async function loadData() {
+    async function loadData(fromAuth = false) {
+      if (!authToken) {
+        document.getElementById('authScreen').style.display = 'flex';
+        return;
+      }
       const btn = document.getElementById('syncBtn');
       btn.textContent = '同步中...';
       loadError = '';
       try {
-        const res = await fetch(API_URL + '?t=' + Date.now(), { cache: 'no-store' });
+        const url = `${API_URL}?token=${encodeURIComponent(authToken)}&t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
-        items = Array.isArray(data)
-          ? data.map(row => ({
-              ...row,
-              date: normalizeDate(row.date),
-              pickedAt: formatPickedAt(row.pickedAt)
-            }))
-          : [];
+
+        if (data && data.error === 'unauthorized') {
+          localStorage.removeItem(AUTH_KEY);
+          localStorage.removeItem(ROLE_KEY);
+          authToken = '';
+          userRole = 'viewer';
+          applyRoleUI();
+          document.getElementById('authScreen').style.display = 'flex';
+          document.getElementById('authErr').textContent = '通行碼錯誤，請重新輸入';
+          return;
+        }
+
+        userRole = data.role === 'admin' ? 'admin' : 'viewer';
+        localStorage.setItem(AUTH_KEY, authToken);
+        localStorage.setItem(ROLE_KEY, userRole);
+        applyRoleUI();
+
+        document.getElementById('authScreen').style.display = 'none';
+        document.getElementById('authErr').textContent = '';
+
+        const rows = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+        items = rows.map(row => ({
+          ...row,
+          date: normalizeDate(row.date),
+          pickedAt: formatPickedAt(row.pickedAt)
+        }));
       } catch (err) {
-        loadError = '讀取雲端資料失敗，請確認網址與權限';
+        if (fromAuth) {
+          document.getElementById('authErr').textContent = '連線失敗，請檢查網路';
+        } else {
+          loadError = '讀取雲端資料失敗，請確認網址與權限';
+        }
       } finally {
         btn.textContent = '↻ 同步';
         render();
@@ -578,11 +706,15 @@
     }
 
     async function postAction(payload) {
+      if (!isAdmin()) {
+        showToast('檢視模式無法修改資料');
+        return;
+      }
       await fetch(API_URL, {
         method: 'POST',
         mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, token: authToken })
       });
     }
 
@@ -615,6 +747,7 @@
         return;
       }
 
+      const canBatch = isAdmin() && selectMode;
       listEl.innerHTML = filtered.map(i => {
         const info = splitSenderAndCode(i.sender);
         const checked = selectedIds.has(String(i.id));
@@ -622,10 +755,10 @@
         const codeClass = CODE_CLASS_MAP[i.category] || 'code-pkg';
         const codeLabel = CODE_PREFIX_MAP[i.category] || '編號';
         return `
-        <div class="card ${checked ? 'selected' : ''}" ${selectMode ? `onclick="toggleSelectId('${escapeAttr(i.id)}')"` : ''}>
+        <div class="card ${checked ? 'selected' : ''}" ${canBatch ? `onclick="toggleSelectId('${escapeAttr(i.id)}')"` : ''}>
           <div class="card-top">
             <div class="card-top-left">
-              ${selectMode ? `<input type="checkbox" class="chk" ${checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleSelectId('${escapeAttr(i.id)}')" />` : ''}
+              ${canBatch ? `<input type="checkbox" class="chk" ${checked ? 'checked' : ''} onclick="event.stopPropagation(); toggleSelectId('${escapeAttr(i.id)}')" />` : ''}
               <span class="cat">${escapeHtml(i.category || '信件')}</span>
               ${info.code ? `<span class="code-tag ${codeClass}">${escapeHtml(codeLabel)} ${escapeHtml(info.code)}</span>` : ''}
             </div>
@@ -636,7 +769,7 @@
             ${info.main ? escapeHtml(info.main) : (info.note || info.code ? '' : '—')}
             ${info.note ? `<div class="note-tag">備註：${escapeHtml(info.note)}</div>` : ''}
           </div>
-          ${selectMode ? '' : `
+          ${(!isAdmin() || canBatch) ? '' : `
           <div class="actions">
             ${i.picked
               ? `<button class="btn-unpick" onclick="togglePick('${escapeAttr(i.id)}', false)">改回待領</button>`
@@ -658,6 +791,7 @@
     }
 
     function openEditModal(id) {
+      if (!isAdmin()) { showToast('檢視模式無法編輯'); return; }
       const target = items.find(i => String(i.id) === String(id));
       if (!target) return;
       const info = splitSenderAndCode(target.sender);
@@ -672,6 +806,7 @@
     }
 
     async function saveEdit() {
+      if (!isAdmin()) return;
       const id = document.getElementById('editId').value;
       const receiver = document.getElementById('editReceiver').value.trim();
       if (!receiver) { showToast('請輸入收件人或單位'); return; }
@@ -694,6 +829,7 @@
     }
 
     async function togglePick(id, picked) {
+      if (!isAdmin()) return;
       const target = items.find(i => String(i.id) === String(id));
       const now = new Date();
       const pickedAt = picked
@@ -706,6 +842,7 @@
     }
 
     async function deleteItem(id) {
+      if (!isAdmin()) return;
       items = items.filter(i => String(i.id) !== String(id));
       render();
       await postAction({ action: 'delete', id });
@@ -713,6 +850,7 @@
     }
 
     function openAddModal() {
+      if (!isAdmin()) { showToast('檢視模式無法新增'); return; }
       const now = new Date();
       const dateStr = `${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
       const catEl = document.getElementById('addCategory');
@@ -726,6 +864,7 @@
     }
 
     function openImportModal() {
+      if (!isAdmin()) { showToast('檢視模式無法匯入'); return; }
       document.getElementById('importText').value = '';
       document.getElementById('importModal').classList.add('open');
     }
@@ -735,6 +874,7 @@
     }
 
     async function submitAdd() {
+      if (!isAdmin()) return;
       const receiver = document.getElementById('addReceiver').value.trim();
       if (!receiver) { showToast('請輸入收件人或單位'); return; }
       const category = document.getElementById('addCategory').value;
@@ -840,6 +980,7 @@
     }
 
     async function submitImport() {
+      if (!isAdmin()) return;
       const raw = document.getElementById('importText').value;
       const parsed = parseMemo(raw);
       if (!parsed.length) { showToast('未解析到符合格式的信件'); return; }
@@ -868,7 +1009,7 @@
           if (d) {
             dated.push(`${d}收件-收件人：${rec}${sen ? `/寄件人：${sen}` : ''}`);
           } else {
-            const hasPrefix = /^(收件人[:：]|\d{1,2}\/\d{1,2}收件)/.test(rec);
+            const hasPrefix = /^(?:🔴不明日期[^\s：:]+[:：]\s*)?(收件人[:：]|\d{1,2}\/\d{1,2}收件)/.test(rec);
             const recPart = hasPrefix ? rec : `收件人：${rec}`;
             undated.push(`🔴不明日期${cat}：${recPart}${sen ? `/寄件人：${sen}` : ''}`);
           }
@@ -906,6 +1047,7 @@
     document.getElementById('addDate').addEventListener('change', refreshAddCode);
     document.getElementById('editCategory').addEventListener('change', updateCodeLabels);
 
+    applyRoleUI();
     loadData();
   </script>
 </body>
