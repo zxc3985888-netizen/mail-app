@@ -275,7 +275,7 @@
   <div class="auth-screen" id="authScreen" style="display:none;">
     <div class="auth-box">
       <h2>會客室信件管理</h2>
-      <p>請輸入通行碼</p>
+      <p>請輸入通行碼（只需輸入一次）</p>
       <input id="authInput" type="password" placeholder="輸入通行碼" onkeydown="if(event.key==='Enter') submitAuth()" />
       <div class="auth-err" id="authErr"></div>
       <button class="btn-save" style="width:100%;" onclick="submitAuth()">進入系統</button>
@@ -412,7 +412,7 @@
   <div class="toast" id="toast"></div>
 
   <script>
-    const API_URL = 'https://script.google.com/macros/s/AKfycbyLda3ol-F1yslT_yY-nzAOzPBl0A6wTLzZF7IP_H_MqCK3Ox1lEDkvDJfhR9WxlsCt/exec';
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzK4Ys8-QubOtm8cihOI9qTK84R9riwIaEvHRQa7kWM5riKjvd0m_SFHQu2OgMPK2jM/exec';
     const AUTH_KEY = 'guard_mail_token';
     const ROLE_KEY = 'guard_mail_role';
     const CATEGORIES = ['包裹', '供售站', '信件'];
@@ -438,9 +438,7 @@
     let selectedIds = new Set();
     let currentFiltered = [];
 
-    function isAdmin() {
-      return userRole === 'admin';
-    }
+    function isAdmin() { return userRole === 'admin'; }
 
     function applyRoleUI() {
       document.body.classList.toggle('viewer-mode', !isAdmin());
@@ -598,7 +596,6 @@
     function splitSenderAndCode(rawSender) {
       let s = String(rawSender || '').trim();
       let code = '';
-
       const tailMatch = s.match(/^(.*?)(?:\s*[|｜]\s*)?(?:(包裹編號|供售站編號|信件編號|編號)\s*[:：]?\s*)(\d{6,})$/);
       if (tailMatch) {
         s = tailMatch[1].trim();
@@ -610,7 +607,6 @@
           s = s.slice(headMatch[0].length).trim();
         }
       }
-
       const { text, notes } = extractNotes(s);
       return { code, main: text, note: notes.join('、') };
     }
@@ -629,7 +625,6 @@
       if (!m) return '';
       const prefix = `${m[1]}${m[2]}`;
       let maxSeq = 0;
-
       for (const item of items) {
         if (item.category !== category) continue;
         const parsed = splitSenderAndCode(item.sender);
@@ -658,27 +653,14 @@
       return new Promise((resolve, reject) => {
         const cbName = '__mail_cb_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
         const script = document.createElement('script');
-        const timer = setTimeout(() => {
-          cleanup();
-          reject(new Error('連線逾時'));
-        }, timeoutMs);
-
+        const timer = setTimeout(() => { cleanup(); reject(new Error('連線逾時')); }, timeoutMs);
         function cleanup() {
           clearTimeout(timer);
           delete window[cbName];
           if (script.parentNode) script.parentNode.removeChild(script);
         }
-
-        window[cbName] = (data) => {
-          cleanup();
-          resolve(data);
-        };
-
-        script.onerror = () => {
-          cleanup();
-          reject(new Error('Script 載入失敗'));
-        };
-
+        window[cbName] = (data) => { cleanup(); resolve(data); };
+        script.onerror = () => { cleanup(); reject(new Error('Script 載入失敗')); };
         script.src = `${API_URL}?token=${encodeURIComponent(token)}&callback=${encodeURIComponent(cbName)}&t=${Date.now()}`;
         document.body.appendChild(script);
       });
@@ -694,7 +676,6 @@
       loadError = '';
       try {
         const data = await fetchJsonp(authToken);
-
         if (data && data.error === 'unauthorized') {
           localStorage.removeItem(AUTH_KEY);
           localStorage.removeItem(ROLE_KEY);
@@ -705,15 +686,12 @@
           document.getElementById('authErr').textContent = '通行碼錯誤，請重新輸入';
           return;
         }
-
         userRole = data.role === 'admin' ? 'admin' : 'viewer';
         localStorage.setItem(AUTH_KEY, authToken);
         localStorage.setItem(ROLE_KEY, userRole);
         applyRoleUI();
-
         document.getElementById('authScreen').style.display = 'none';
         document.getElementById('authErr').textContent = '';
-
         const rows = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
         items = rows.map(row => ({
           ...row,
@@ -722,11 +700,8 @@
         }));
       } catch (err) {
         const msg = `連線或回應異常：${err && err.message ? err.message : err}`;
-        if (fromAuth) {
-          document.getElementById('authErr').textContent = msg;
-        } else {
-          loadError = msg;
-        }
+        if (fromAuth) document.getElementById('authErr').textContent = msg;
+        else loadError = msg;
       } finally {
         btn.textContent = '↻ 同步';
         render();
@@ -734,10 +709,7 @@
     }
 
     async function postAction(payload) {
-      if (!isAdmin()) {
-        showToast('檢視模式無法修改資料');
-        return;
-      }
+      if (!isAdmin()) { showToast('檢視模式無法修改資料'); return; }
       await fetch(API_URL, {
         method: 'POST',
         mode: 'no-cors',
@@ -860,9 +832,7 @@
       if (!isAdmin()) return;
       const target = items.find(i => String(i.id) === String(id));
       const now = new Date();
-      const pickedAt = picked
-        ? `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-        : '';
+      const pickedAt = picked ? `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` : '';
       if (target) { target.picked = picked; target.pickedAt = pickedAt; }
       render();
       await postAction({ action: 'togglePick', id, picked, pickedAt });
@@ -928,7 +898,6 @@
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       let cat = '信件';
       const parsed = [];
-
       for (const line of lines) {
         if (/^會客室\d{9,11}$/.test(line)) continue;
         if (/^備[考註][:：]/.test(line)) {
@@ -943,10 +912,7 @@
         if (/供售站/.test(line) && line.length <= 16 && !/收件人/.test(line)) { cat = '供售站'; continue; }
         if (/信件/.test(line) && line.length <= 16 && !/收件人/.test(line)) { cat = '信件'; continue; }
 
-        let date = '';
-        let receiver = '';
-        let sender = '';
-
+        let date = '', receiver = '', sender = '';
         const unknownMatch = line.match(/^不明日期(包裹|供售站|信件)?[:：]\s*收件人[:：]\s*([^\/\s]+)\s*\/\s*寄件人[:：]\s*(.+)$/);
         if (unknownMatch) {
           const recEx = extractNotes(unknownMatch[2]);
@@ -972,15 +938,10 @@
         } else {
           const isoMatch = line.match(/^(\d{4}-\d{2}-\d{2}T[^\s]+)\s+(.+)$/);
           let rest = line;
-          if (isoMatch) {
-            date = normalizeDate(isoMatch[1]);
-            rest = isoMatch[2].trim();
-          } else {
+          if (isoMatch) { date = normalizeDate(isoMatch[1]); rest = isoMatch[2].trim(); }
+          else {
             const mdMatch = line.match(/^(\d{1,2}\/\d{1,2})\s+(.+)$/);
-            if (mdMatch) {
-              date = normalizeDate(mdMatch[1]);
-              rest = mdMatch[2].trim();
-            }
+            if (mdMatch) { date = normalizeDate(mdMatch[1]); rest = mdMatch[2].trim(); }
           }
           rest = rest.replace(/\s*收件$/, '').trim();
           const senderSplit = rest.split(/\/寄件人[:：]\s*/);
@@ -992,7 +953,6 @@
         const senEx = extractNotes(sender);
         const allNotes = [...recEx.notes, ...senEx.notes];
         const finalSender = senEx.text + (allNotes.length ? allNotes.map(n => `（${n}）`).join('') : '');
-
         if (!recEx.text) continue;
         parsed.push({
           id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
@@ -1023,20 +983,16 @@
       const pending = items.filter(i => !i.picked);
       const stamp = formatRocStamp();
       const blocks = [`會客室${stamp}`];
-
       for (const cat of CATEGORIES) {
         const list = pending.filter(i => i.category === cat);
-        const dated = [];
-        const undated = [];
+        const dated = [], undated = [];
         for (const i of list) {
           const d = normalizeDate(i.date);
           const rec = String(i.receiver || '').trim();
           const sen = String(i.sender || '').trim();
           if (!rec && !sen) continue;
-
-          if (d) {
-            dated.push(`${d}收件-收件人：${rec}${sen ? `/寄件人：${sen}` : ''}`);
-          } else {
+          if (d) dated.push(`${d}收件-收件人：${rec}${sen ? `/寄件人：${sen}` : ''}`);
+          else {
             const hasPrefix = /^(?:🔴不明日期[^\s：:]+[:：]\s*)?(收件人[:：]|\d{1,2}\/\d{1,2}收件)/.test(rec);
             const recPart = hasPrefix ? rec : `收件人：${rec}`;
             undated.push(`🔴不明日期${cat}：${recPart}${sen ? `/寄件人：${sen}` : ''}`);
@@ -1045,7 +1001,6 @@
         if (dated.length) blocks.push(`🔴${cat}\n${dated.join('\n')}`);
         if (undated.length) blocks.push(undated.join('\n'));
       }
-
       const output = blocks.join('\n\n');
       try {
         await navigator.clipboard.writeText(output);
@@ -1058,18 +1013,14 @@
     function escapeHtml(s) {
       return String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     }
-    function escapeAttr(s) {
-      return String(s).replace(/'/g, "\\'");
-    }
+    function escapeAttr(s) { return String(s).replace(/'/g, "\\'"); }
 
     function refreshAddCode() {
       updateCodeLabels();
       const cat = document.getElementById('addCategory').value;
       const d = document.getElementById('addDate').value;
       const codeEl = document.getElementById('addCode');
-      if (!codeEl.value.trim() || /^\d{6,}$/.test(codeEl.value.trim())) {
-        codeEl.value = getNextCode(cat, d);
-      }
+      if (!codeEl.value.trim() || /^\d{6,}$/.test(codeEl.value.trim())) codeEl.value = getNextCode(cat, d);
     }
     document.getElementById('addCategory').addEventListener('change', refreshAddCode);
     document.getElementById('addDate').addEventListener('change', refreshAddCode);
